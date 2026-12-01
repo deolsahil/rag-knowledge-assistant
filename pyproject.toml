@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rag-knowledge-assistant"
+version = "0.1.0"
+description = "Document Q&A agent: hybrid vector + BM25 retrieval with cited answers, FastAPI + web dashboard."
+requires-python = ">=3.11"
+dependencies = [
+    "langchain",
+    "langchain-community",
+    "langchain-openai",
+    "langchain-chroma",
+    "langchain-text-splitters",
+    "chromadb",
+    "pypdf",
+    "python-dotenv",
+    "rank-bm25",
+    "ddgs",
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+    "tenacity",
+    "boto3",
+    "opentelemetry-api>=1.30,<2",
+]
+
+[project.optional-dependencies]
+# OTLP trace export, only used when ORBIT_TRACING_ENABLED=1
+tracing = [
+    "opentelemetry-sdk>=1.30,<2",
+    "opentelemetry-exporter-otlp-proto-http>=1.30,<2",
+]
+dev = ["pytest"]
+
+[project.scripts]
+rag-index = "rag_app.indexing:main"
+rag-chat = "rag_app.cli:main"
+rag-add = "rag_app.add_file:main"
+rag-serve = "rag_app.api:serve"
+
+[tool.setuptools.packages.find]
+where = ["src"]

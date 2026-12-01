@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RAG Agent — Nova</title>
+<style>
+  :root {
+    --bg: #070811;
+    --panel: rgba(12, 14, 27, 0.88);
+    --panel-2: rgba(17, 20, 38, 0.84);
+    --panel-3: rgba(255,255,255,0.045);
+    --border: rgba(255,255,255,0.085);
+    --border-strong: rgba(124, 129, 255, 0.34);
+    --text: #f5f6ff;
+    --text-2: #c7c9da;
+    --muted: #7f849a;
+    --faint: #5b6073;
+    --accent: #7c81ff;
+    --accent-2: #a66cff;
+    --accent-soft: rgba(124, 129, 255, 0.14);
+    --good: #58d39b;
+    --warn: #f4bf65;
+    --shadow: 0 28px 90px rgba(0,0,0,.62), 0 3px 16px rgba(0,0,0,.35);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  * { margin: 0; }
+  html, body { min-height: 100%; }
+
+  body {
+    min-height: 100vh;
+    overflow: hidden;
+    color: var(--text);
+    background:
+      radial-gradient(circle at 12% 20%, rgba(81, 76, 229, .20), transparent 32%),
+      radial-gradient(circle at 82% 72%, rgba(124, 58, 237, .18), transparent 30%),
+      radial-gradient(circle at 60% 0%, rgba(37, 99, 235, .11), transparent 32%),
+      var(--bg);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, textarea, input { font: inherit; }
+  button { color: inherit; }
+
+  .ambient-grid {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .28;
+    background-image:
+      linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+    background-size: 44px 44px;
+    mask-image: radial-gradient(circle at 50% 48%, #000 25%, transparent 76%);
+  }
+
+  .signal {
+    position: fixed;
+    width: 260px;
+    height: 260px;
+    border: 1px solid rgba(124,129,255,.06);
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .signal::before, .signal::after {
+    content: "";
+    position: absolute;
+    inset: 14%;
+    border: inherit;
+    border-radius: inherit;
+  }
+  .signal::after { inset: 30%; }
+  .signal-a { left: 6vw; top: 11vh; animation: floatA 13s ease-in-out infinite alternate; }
+  .signal-b { right: 14vw; bottom: 12vh; transform: scale(.72); animation: floatB 16s ease-in-out infinite alternate; }
+  @keyframes floatA { to { transform: translate(22px, 18px) rotate(8deg); } }
+  @keyframes floatB { to { transform: scale(.72) translate(-28px, -18px) rotate(-10deg); } }
+
+  .ambient-wordmark {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    user-select: none;
+    transition: opacity .4s ease, transform .4s ease;
+  }
+  .ambient-wordmark .inner {
+    width: min(800px, 84vw);
+    text-align: center;
+    transform: translateY(-15vh);
+  }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 11px;
+    border: 1px solid rgba(255,255,255,.065);
+    border-radius: 999px;
+    color: rgba(212,215,255,.44);
+    background: rgba(255,255,255,.018);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .eyebrow-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 16px rgba(88,211,155,.7); }
+  .ambient-title {
+    margin-top: 22px;
+    font-size: clamp(42px, 6.5vw, 88px);
+    line-height: .95;
+    letter-spacing: -.06em;
+    font-weight: 780;
+    color: transparent;
+    background: linear-gradient(180deg, rgba(245,246,255,.17), rgba(245,246,255,.035));
+    background-clip: text;
+    -webkit-background-clip: text;
+  }
+  .ambient-subtitle {
+    max-width: 560px;
+    margin: 22px auto 0;
+    font-size: 13px;
+    line-height: 1.7;
+    color: rgba(190,194,225,.24);
+  }
+  body.has-conversation .ambient-wordmark { opacity: 0; transform: scale(.985); }
+
+  /* Persistent conversation page */
+  .conversation-stage {
+    position: fixed;
+    inset: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .35s ease;
+    z-index: 10;
+  }
+  body.has-conversation .conversation-stage { opacity: 1; visibility: visible; }
+  .conversation-stage::-webkit-scrollbar { width: 6px; }
+  .conversation-stage::-webkit-scrollbar-thumb { background: rgba(124,129,255,.18); border-radius: 99px; }
+
+  .conversation-thread {
+    width: min(850px, calc(100vw - 48px));
+    margin: 0 auto;
+    padding: 74px 0 150px;
+  }
+  .conversation-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 30px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgba(255,255,255,.05);
+  }
+  .conversation-title { font-size: 12px; color: #999eb6; font-weight: 700; letter-spacing: .02em; }
+  .conversation-context { font-size: 9.5px; color: var(--faint); }
+
+  .turn { margin: 0 auto 30px; width: 100%; }
+  .turn.user { display: flex; justify-content: flex-end; }
+  .user-bubble {
+    max-width: min(620px, 82%);
+    padding: 11px 14px;
+    border-radius: 15px 15px 5px 15px;
+    background: linear-gradient(145deg, #686eee, #7954d4);
+    color: #fbfbff;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.12);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .assistant-turn { display: grid; grid-template-columns: 30px 1fr; gap: 12px; }
+  .assistant-mark {
+    width: 30px;
+    height: 30px;
+    display: grid;
+    place-items: center;
+    border-radius: 10px;
+    color: #c7caff;
+    background: linear-gradient(145deg, rgba(124,129,255,.22), rgba(166,108,255,.10));
+    border: 1px solid rgba(124,129,255,.20);
+  }
+  .assistant-body { min-width: 0; padding-top: 3px; }
+  .assistant-label { margin-bottom: 8px; color: #9da1b7; font-size: 9.5px; font-weight: 750; letter-spacing: .02em; }
+  .assistant-answer { color: #d2d4e2; font-size: 13.5px; line-height: 1.7; }
+  .sources { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+  .source-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 8px;
+    border: 1px solid rgba(124,129,255,.18);
+    border-radius: 8px;
+    background: rgba(124,129,255,.08);
+    color: #aeb1ff;
+    cursor: pointer;
+    font-size: 9.5px;
+    transition: .15s ease;
+  }
+  .source-chip:hover { background: rgba(124,129,255,.15); border-color: rgba(124,129,255,.32); color: #d2d4ff; }
+  .source-chip .num { opacity: .7; font-weight: 800; }
+  .trace-row { display: flex; align-items: center; gap: 7px; margin-top: 9px; color: var(--faint); font-size: 9px; }
+  .trace-row span + span::before { content: "·"; margin-right: 7px; color: #434758; }
+
+  .typing { display: inline-flex; align-items: center; gap: 4px; height: 20px; }
+  .typing i { width: 5px; height: 5px; border-radius: 50%; background: #8589a5; animation: typing 1s ease-in-out infinite; }
+  .typing i:nth-child(2) { animation-delay: .12s; }
+  .typing i:nth-child(3) { animation-delay: .24s; }
+  @keyframes typing { 0%, 80%, 100% { opacity: .25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+
+  /* The agent itself */
+  #agent-shell {
+    position: fixed;
+    left: 50%;
+    top: 56%;
+    width: 430px;
+    height: 76px;
+    transform: translate(-50%, -50%);
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: 22px;
+    background: rgba(12,14,27,.86);
+    backdrop-filter: blur(30px) saturate(150%);
+    -webkit-backdrop-filter: blur(30px) saturate(150%);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.055);
+    z-index: 100;
+    transition:
+      width .34s cubic-bezier(.2,.9,.2,1),
+      height .30s cubic-bezier(.2,.9,.2,1),
+      top .36s cubic-bezier(.2,.8,.2,1),
+      bottom .36s cubic-bezier(.2,.8,.2,1),
+      transform .36s cubic-bezier(.2,.8,.2,1),
+      border-radius .25s ease,
+      background .25s ease;
+  }
+  #agent-shell:hover:not(.expanded) { border-color: rgba(145,149,255,.50); }
+
+  body.has-conversation #agent-shell:not(.expanded) {
+    top: auto;
+    bottom: 26px;
+    transform: translateX(-50%);
+  }
+
+  #agent-shell.expanded {
+    top: 50% !important;
+    bottom: auto !important;
+    width: min(960px, calc(100vw - 48px));
+    height: 304px;
+    transform: translate(-50%, -50%) !important;
+    border-radius: 24px;
+    background: rgba(12,14,27,.94);
+  }
+
+  .compact-view {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 13px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    opacity: 1;
+    transition: opacity .14s ease;
+  }
+  #agent-shell.expanded .compact-view { opacity: 0; pointer-events: none; }
+
+  .agent-orb {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    border-radius: 16px;
+    color: white;
+    background:
+      radial-gradient(circle at 50% 38%, rgba(118,133,255,.22), transparent 47%),
+      linear-gradient(145deg, rgba(73,78,143,.42), rgba(31,27,67,.72));
+    border: 1px solid rgba(151,155,255,.26);
+    box-shadow: 0 12px 28px rgba(75,61,202,.24), inset 0 1px 0 rgba(255,255,255,.12);
+  }
+  .agent-orb svg { width: 40px; height: 40px; overflow: visible; }
+
+  /* Nova agent avatar */
+  .nova-agent { overflow: visible; filter: drop-shadow(0 4px 7px rgba(72,78,220,.22)); }
+  .nova-agent .nova-body { transform-box: fill-box; transform-origin: center; animation: novaFloat 5.2s ease-in-out infinite; }
+  .nova-agent .nova-shell { fill: #e9eaff; stroke: rgba(255,255,255,.95); stroke-width: .7; }
+  .nova-agent .nova-shell-shade { fill: #b9bcff; opacity: .72; }
+  .nova-agent .nova-screen { fill: #0a1024; stroke: #777dff; stroke-width: .8; }
+  .nova-agent .nova-ear { fill: #8d76ff; stroke: #c9c8ff; stroke-width: .6; }
+  .nova-agent .nova-ear-inner { fill: #4f56db; opacity: .9; }
+  .nova-agent .nova-eye {
+    fill: none;
+    stroke: #7ce7ff;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+    transform-box: fill-box;
+    transform-origin: center;
+    filter: drop-shadow(0 0 2.4px rgba(124,231,255,.9));
+    animation: novaBlink 4.8s ease-in-out infinite;
+  }
+  .nova-agent .nova-eye-right { animation-delay: .035s; }
+  .nova-agent .nova-mouth { fill: none; stroke: #9aa2ff; stroke-width: 1.05; stroke-linecap: round; opacity: .78; }
+  .nova-agent .nova-antenna { stroke: #d9dcff; stroke-width: 1.35; stroke-linecap: round; }
+  .nova-agent .nova-antenna-light {
+    fill: #c9ccff;
+    filter: drop-shadow(0 0 3px rgba(153,158,255,.9));
+    animation: antennaGlow 2.4s ease-in-out infinite;
+  }
+  .nova-agent .nova-highlight { fill: rgba(255,255,255,.56); }
+  @keyframes novaBlink {
+    0%, 42%, 46%, 72%, 76%, 100% { transform: scaleY(1); opacity: 1; }
+    44%, 74% { transform: scaleY(.06); opacity: .72; }
+  }
+  @keyframes novaFloat {
+    0%,100% { transform: translateY(0); }
+    50% { transform: translateY(-.65px); }
+  }
+  @keyframes antennaGlow {
+    0%,100% { opacity: .62; }
+    50% { opacity: 1; filter: drop-shadow(0 0 4px rgba(153,158,255,1)); }
+  }
+  .compact-copy { flex: 1; min-width: 0; }
+  .compact-title { color: #eef0ff; font-size: 13px; font-weight: 760; letter-spacing: -.01em; }
+  .compact-status { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--muted); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 9px rgba(88,211,155,.45); }
+  #agent-shell.processing .status-dot { background: var(--accent); animation: pulseStatus 1s ease-in-out infinite; }
+  @keyframes pulseStatus { 50% { opacity: .28; box-shadow: 0 0 18px rgba(124,129,255,.65); } }
+  .expand-hint { flex: 0 0 auto; color: #666c84; font-size: 16px; transition: transform .2s ease, color .2s ease; }
+  .compact-view:hover .expand-hint { transform: translateX(2px); color: #a7aaff; }
+
+  .expanded-view {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(.985);
+    transition: opacity .18s ease .08s, transform .18s ease .08s;
+  }
+  #agent-shell.expanded .expanded-view { opacity: 1; pointer-events: auto; transform: scale(1); }
+
+  .agent-header {
+    flex: 0 0 auto;
+    height: 58px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    border-bottom: 1px solid rgba(255,255,255,.055);
+  }
+  .brand-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    border-radius: 11px;
+    background: radial-gradient(circle at 50% 35%, rgba(124,129,255,.18), rgba(124,129,255,.055));
+    border: 1px solid rgba(124,129,255,.22);
+  }
+  .brand-mark svg { width: 31px; height: 31px; overflow: visible; }
+  .brand-name { font-size: 13px; font-weight: 750; }
+  .brand-meta { margin-top: 2px; color: var(--muted); font-size: 9.5px; }
+
+  .header-center { display: flex; align-items: center; gap: 3px; }
+  .tab-btn {
+    height: 30px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 700;
+    transition: .15s ease;
+  }
+  .tab-btn:hover { color: var(--text-2); background: rgba(255,255,255,.035); }
+  .tab-btn.active { color: #d8d9ff; background: rgba(124,129,255,.13); border-color: rgba(124,129,255,.10); }
+
+  .header-actions { display: flex; align-items: center; gap: 5px; }
+  .header-btn {
+    height: 30px;
+    padding: 0 9px;
+    border: 1px solid rgba(255,255,255,.055);
+    border-radius: 8px;
+    background: rgba(255,255,255,.025);
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 9.5px;
+    font-weight: 700;
+    transition: .15s ease;
+  }
+  .header-btn:hover { color: var(--text-2); background: rgba(255,255,255,.055); }
+  .close-btn { width: 30px; padding: 0; }
+
+  .workspace { flex: 1; min-height: 0; display: none; }
+  .workspace.active { display: grid; }
+
+  /* Horizontal ask workspace */
+  #workspace-ask {
+    grid-template-columns: minmax(0, 1.7fr) minmax(250px, .75fr);
+  }
+  .ask-main {
+    min-width: 0;
+    padding: 17px 18px 15px;
+    border-right: 1px solid rgba(255,255,255,.05);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ask-kicker { color: #858aa1; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; }
+  .ask-title { margin-top: 4px; font-size: 19px; font-weight: 735; letter-spacing: -.025em; }
+  .composer {
+    margin-top: 12px;
+    padding: 8px 8px 7px 10px;
+    border: 1px solid rgba(255,255,255,.085);
+    border-radius: 14px;
+    background: rgba(255,255,255,.035);
+    transition: border-color .16s ease, background .16s ease, box-shadow .16s ease;
+  }
+  .composer:focus-within { border-color: rgba(124,129,255,.38); background: rgba(255,255,255,.045); box-shadow: 0 0 0 3px rgba(124,129,255,.055); }
+  #chat-input {
+    display: block;
+    width: 100%;
+    height: 54px;
+    resize: none;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--text);
+    font-size: 12.5px;
+    line-height: 1.5;
+    padding: 4px 3px;
+  }
+  #chat-input::placeholder { color: #5f6478; }
+  .composer-actions { display: flex; align-items: center; justify-content: space-between; margin-top: 3px; }
+  .left-actions { display: flex; align-items: center; gap: 4px; }
+  .composer-btn {
+    height: 29px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 7px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--faint);
+    cursor: pointer;
+    font-size: 9.5px;
+    font-weight: 650;
+  }
+  .composer-btn:hover { color: var(--text-2); background: rgba(255,255,255,.05); }
+  .send-btn {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, #7479f4, #8d61dc);
+    color: #fff;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .send-btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .send-btn:disabled { opacity: .35; cursor: not-allowed; transform: none; }
+
+  .ask-side { min-width: 0; padding: 17px 16px 14px; }
+  .side-label { color: var(--faint); font-size: 8.5px; font-weight: 800; letter-spacing: .11em; text-transform: uppercase; }
+  .context-card {
+    margin-top: 9px;
+    padding: 11px;
+    border: 1px solid rgba(255,255,255,.055);
+    border-radius: 11px;
+    background: rgba(255,255,255,.025);
+  }
+  .context-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .context-name { color: #c9cbdc; font-size: 10.5px; font-weight: 700; }
+  .context-ready { display: flex; align-items: center; gap: 5px; color: var(--good); font-size: 8.5px; }
+  .context-meta { margin-top: 6px; color: var(--faint); font-size: 9px; line-height: 1.5; }
+  .quick-prompts { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .prompt-chip {
+    padding: 7px 8px;
+    border: 1px solid rgba(255,255,255,.055);
+    border-radius: 8px;
+    background: rgba(255,255,255,.02);
+    color: #858a9f;
+    cursor: pointer;
+    text-align: left;
+    font-size: 9.5px;
+    line-height: 1.3;
+    transition: .15s ease;
+  }
+  .prompt-chip:hover { color: #cfd1df; border-color: rgba(124,129,255,.20); background: rgba(124,129,255,.055); }
+  .prompt-chip.fade-out { opacity: 0; transform: translateY(-3px); }
+  .prompt-chip.fade-in  { opacity: 0; transform: translateY(4px); }
+  .prompt-chip { transition: color .15s ease, border-color .15s ease, background .15s ease, opacity .25s ease, transform .25s ease; }
+
+  /* Library + activity are still wide, not tall */
+  #workspace-library { grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 15px; align-content: start; overflow-y: auto; }
+  .doc-card {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(255,255,255,.055);
+    border-radius: 11px;
+    background: rgba(255,255,255,.025);
+    cursor: pointer;
+    transition: .15s ease;
+  }
+  .doc-card:hover { border-color: rgba(124,129,255,.20); background: rgba(124,129,255,.055); }
+  .doc-type { color: #aeb1ff; font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+  .doc-name { margin-top: 9px; color: #d0d2df; font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .doc-meta { margin-top: 5px; color: var(--faint); font-size: 8.5px; line-height: 1.5; }
+
+  #workspace-activity { grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 15px; align-content: start; overflow-y: auto; }
+  .activity-card { padding: 12px; border: 1px solid rgba(255,255,255,.055); border-radius: 11px; background: rgba(255,255,255,.025); }
+  .activity-title { color: #cfd1e0; font-size: 10.5px; font-weight: 700; }
+  .activity-desc { margin-top: 6px; color: var(--muted); font-size: 9px; line-height: 1.5; }
+  .activity-time { margin-top: 8px; color: var(--faint); font-size: 8px; }
+
+  /* Source preview */
+  .source-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: rgba(2,3,8,.42);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    visibility: hidden;
+    transition: .18s ease;
+    z-index: 200;
+  }
+  .source-modal-backdrop.open { opacity: 1; visibility: visible; }
+  .source-modal {
+    width: min(560px, 100%);
+    padding: 15px;
+    border: 1px solid rgba(124,129,255,.26);
+    border-radius: 16px;
+    background: rgba(12,14,27,.98);
+    box-shadow: var(--shadow);
+  }
+  .source-head { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
+  .source-title { color: #d8dae7; font-size: 12px; font-weight: 750; }
+  .source-meta { margin-top: 3px; color: var(--faint); font-size: 8.5px; }
+  .source-close { width: 28px; height: 28px; border: none; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+  .source-close:hover { background: rgba(255,255,255,.05); color: var(--text-2); }
+  .source-preview { margin-top: 12px; padding: 11px; border: 1px solid rgba(255,255,255,.055); border-radius: 10px; background: rgba(255,255,255,.025); color: #adb0c0; font-size: 10px; line-height: 1.65; }
+  .source-preview mark { padding: 1px 2px; border-radius: 3px; background: rgba(124,129,255,.16); color: #d9daff; }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 116px;
+    transform: translate(-50%, 10px);
+    padding: 7px 10px;
+    border: 1px solid rgba(255,255,255,.09);
+    border-radius: 9px;
+    background: rgba(20,23,39,.96);
+    color: #c7c9da;
+    box-shadow: 0 12px 30px rgba(0,0,0,.35);
+    font-size: 9.5px;
+    opacity: 0;
+    pointer-events: none;
+    transition: .18s ease;
+    z-index: 250;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .assistant-mark.generating {
+    animation: markGlow 1.4s ease-in-out infinite;
+  }
+  @keyframes markGlow {
+    0%, 100% { box-shadow: none; background: linear-gradient(145deg, rgba(124,129,255,.22), rgba(166,108,255,.10)); }
+    50% { box-shadow: 0 0 0 3px rgba(124,129,255,.18), 0 0 14px rgba(124,129,255,.32); background: linear-gradient(145deg, rgba(124,129,255,.38), rgba(166,108,255,.22)); }
+  }
+
+  :focus-visible { outline: 2px solid rgba(153,157,255,.72); outline-offset: 2px; }
+
+  @media (max-width: 760px) {
+    #agent-shell { width: min(430px, calc(100vw - 28px)); }
+    #agent-shell.expanded { width: calc(100vw - 20px); height: min(520px, calc(100vh - 40px)); }
+    #workspace-ask { grid-template-columns: 1fr; }
+    .ask-main { border-right: none; border-bottom: 1px solid rgba(255,255,255,.05); }
+    .ask-side { overflow-y: auto; }
+    #workspace-library { grid-template-columns: 1fr 1fr; overflow-y: auto; }
+    #workspace-activity { grid-template-columns: 1fr; overflow-y: auto; }
+    .header-center { display: none; }
+    .conversation-thread { width: calc(100vw - 28px); padding-top: 40px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  }
+</style>
+</head>
+<body>
+  <div class="ambient-grid" aria-hidden="true"></div>
+  <div class="signal signal-a" aria-hidden="true"></div>
+  <div class="signal signal-b" aria-hidden="true"></div>
+
+  <div class="ambient-wordmark" aria-hidden="true">
+    <div class="inner">
+      <div class="eyebrow"><span class="eyebrow-dot"></span> Knowledge system online</div>
+      <div class="ambient-title">Ask your knowledge.</div>
+      <div class="ambient-subtitle">A grounded RAG workspace that retrieves, reasons, cites, and keeps the conversation on the page.</div>
+    </div>
+  </div>
+
+  <main class="conversation-stage" id="conversation-stage" aria-live="polite">
+    <div class="conversation-thread" id="conversation-thread">
+      <div class="conversation-head">
+        <div class="conversation-title">RAG Agent conversation</div>
+        <div class="conversation-context" id="conv-context">Hybrid retrieval</div>
+      </div>
+      <div id="turns"></div>
+    </div>
+  </main>
+
+  <section id="agent-shell" aria-label="RAG Agent">
+    <button class="compact-view" id="compact-view" type="button" aria-label="Open RAG Agent" aria-expanded="false">
+      <span class="agent-orb" aria-hidden="true">
+        <svg class="nova-agent" viewBox="0 0 48 48" fill="none">
+          <g class="nova-body">
+            <path class="nova-antenna" d="M24 9.6V6.1"/>
+            <circle class="nova-antenna-light" cx="24" cy="4.5" r="2.25"/>
+            <rect class="nova-ear" x="5.2" y="20.2" width="6.3" height="13.2" rx="3.15"/>
+            <rect class="nova-ear-inner" x="7.15" y="22.5" width="2.25" height="8.6" rx="1.12"/>
+            <rect class="nova-ear" x="36.5" y="20.2" width="6.3" height="13.2" rx="3.15"/>
+            <rect class="nova-ear-inner" x="38.6" y="22.5" width="2.25" height="8.6" rx="1.12"/>
+            <rect class="nova-shell" x="9.2" y="10.7" width="29.6" height="28.2" rx="10.2"/>
+            <path class="nova-shell-shade" d="M11.1 17.1c2.65-4 7.35-6.4 12.9-6.4 5.7 0 10.45 2.45 13.1 6.55-3.35-2.15-7.75-3.25-13.1-3.25-5.2 0-9.55 1.05-12.9 3.1Z"/>
+            <rect class="nova-screen" x="12.25" y="16" width="23.5" height="17.9" rx="7.7"/>
+            <ellipse class="nova-highlight" cx="18.2" cy="18.8" rx="4.2" ry="1.1" opacity=".34"/>
+            <path class="nova-eye nova-eye-left" d="M16.4 25.1c1.15-2.15 3.95-2.15 5.1 0"/>
+            <path class="nova-eye nova-eye-right" d="M26.5 25.1c1.15-2.15 3.95-2.15 5.1 0"/>
+            <path class="nova-mouth" d="M22 29c.55.45 1.22.67 2 .67s1.45-.22 2-.67"/>
+            <path d="M17.8 38.5h12.4" stroke="#9297ee" stroke-width="1" stroke-linecap="round" opacity=".42"/>
+          </g>
+        </svg>
+      </span>
+      <span class="compact-copy">
+        <span class="compact-title">RAG Agent</span>
+        <span class="compact-status"><span class="status-dot"></span><span id="compact-status-text">Ready · click to ask</span></span>
+      </span>
+      <span class="expand-hint" aria-hidden="true">→</span>
+    </button>
+
+    <div class="expanded-view">
+      <header class="agent-header">
+        <div class="brand-row">
+          <div class="brand-mark" aria-hidden="true">
+            <svg class="nova-agent" viewBox="0 0 48 48" fill="none">
+              <g class="nova-body">
+            <path class="nova-antenna" d="M24 9.6V6.1"/>
+            <circle class="nova-antenna-light" cx="24" cy="4.5" r="2.25"/>
+            <rect class="nova-ear" x="5.2" y="20.2" width="6.3" height="13.2" rx="3.15"/>
+            <rect class="nova-ear-inner" x="7.15" y="22.5" width="2.25" height="8.6" rx="1.12"/>
+            <rect class="nova-ear" x="36.5" y="20.2" width="6.3" height="13.2" rx="3.15"/>
+            <rect class="nova-ear-inner" x="38.6" y="22.5" width="2.25" height="8.6" rx="1.12"/>
+            <rect class="nova-shell" x="9.2" y="10.7" width="29.6" height="28.2" rx="10.2"/>
+            <path class="nova-shell-shade" d="M11.1 17.1c2.65-4 7.35-6.4 12.9-6.4 5.7 0 10.45 2.45 13.1 6.55-3.35-2.15-7.75-3.25-13.1-3.25-5.2 0-9.55 1.05-12.9 3.1Z"/>
+            <rect class="nova-screen" x="12.25" y="16" width="23.5" height="17.9" rx="7.7"/>
+            <ellipse class="nova-highlight" cx="18.2" cy="18.8" rx="4.2" ry="1.1" opacity=".34"/>
+            <path class="nova-eye nova-eye-left" d="M16.4 25.1c1.15-2.15 3.95-2.15 5.1 0"/>
+            <path class="nova-eye nova-eye-right" d="M26.5 25.1c1.15-2.15 3.95-2.15 5.1 0"/>
+            <path class="nova-mouth" d="M22 29c.55.45 1.22.67 2 .67s1.45-.22 2-.67"/>
+            <path d="M17.8 38.5h12.4" stroke="#9297ee" stroke-width="1" stroke-linecap="round" opacity=".42"/>
+              </g>
+            </svg>
+          </div>
+          <div>
+            <div class="brand-name">RAG Agent</div>
+            <div class="brand-meta">nvidia/nemotron-3-super-120b · loading…</div>
+          </div>
+        </div>
+
+        <nav class="header-center" aria-label="Agent sections">
+          <button class="tab-btn active" type="button" data-workspace="ask">Ask</button>
+          <button class="tab-btn" type="button" data-workspace="library">Library</button>
+          <button class="tab-btn" type="button" data-workspace="activity">Activity</button>
+        </nav>
+
+        <div class="header-actions">
+          <button class="header-btn" type="button" id="new-chat-btn">New chat</button>
+          <button class="header-btn close-btn" type="button" id="collapse-btn" aria-label="Collapse agent">✕</button>
+        </div>
+      </header>
+
+      <div class="workspace active" id="workspace-ask">
+        <div class="ask-main">
+          <div>
+            <div class="ask-kicker">AGENT WORKSPACE</div>
+            <div class="ask-title" id="ask-title">What do you want to know?</div>
+          </div>
+
+          <div class="composer">
+            <textarea id="chat-input" rows="2" placeholder="Ask anything about your indexed knowledge…" aria-label="Message"></textarea>
+            <div class="composer-actions">
+              <div class="left-actions">
+                <button class="composer-btn" type="button" id="attach-btn" title="Attach document">＋ Attach</button>
+                <button class="composer-btn" type="button" id="mode-btn" title="Retrieval mode">◈ Hybrid + rerank</button>
+              </div>
+              <button class="send-btn" type="button" id="send-btn" aria-label="Send message">
+                <svg width="14" height="14" viewBox="0 0 15 15" fill="currentColor" aria-hidden="true"><path d="m2 1.8 11.2 5.7L2 13.2V9l7.2-1.5L2 6V1.8Z"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="ask-side">
+          <div class="side-label">Current context</div>
+          <div class="context-card">
+            <div class="context-top">
+              <div class="context-name">Knowledge base</div>
+              <div class="context-ready"><span class="status-dot"></span> Ready</div>
+            </div>
+            <div class="context-meta">Loading…<br>Semantic + BM25 fusion · reranking enabled</div>
+          </div>
+          <div class="quick-prompts" id="quick-prompts"></div>
+        </aside>
+      </div>
+
+      <div class="workspace" id="workspace-library">
+        <!-- populated dynamically by loadDocuments() -->
+      </div>
+
+      <div class="workspace" id="workspace-activity">
+        <article class="activity-card"><div class="activity-title">Retrieval mode</div><div class="activity-desc">Semantic vectors + BM25 fused with RRF before generation.</div><div class="activity-time">Hybrid</div></article>
+        <article class="activity-card"><div class="activity-title">Agentic loop</div><div class="activity-desc">ReAct JSON agent — up to 5 tool calls per query: search_documents, list_documents, web_search, get_latest_upload.</div><div class="activity-time">Active</div></article>
+        <article class="activity-card"><div class="activity-title">Model</div><div class="activity-desc">nvidia/nemotron-3-super-120b-a12b via NVIDIA API. Retries on 429/502/503 with exponential backoff.</div><div class="activity-time">Online</div></article>
+      </div>
+    </div>
+  </section>
+
+  <div class="source-modal-backdrop" id="source-modal-backdrop" role="dialog" aria-modal="true" aria-label="Source preview">
+    <div class="source-modal">
+      <div class="source-head">
+        <div>
+          <div class="source-title" id="source-title">Source</div>
+          <div class="source-meta" id="source-meta">Retrieved passage</div>
+        </div>
+        <button class="source-close" id="source-close" type="button" aria-label="Close source preview">✕</button>
+      </div>
+      <div class="source-preview" id="source-preview"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input id="file-input" type="file" accept=".pdf,.txt" hidden>
+
+<script>
+(() => {
+  const API_BASE = '';          // served from same origin as the API
+  // API key is never stored in this file. If the server has API_KEY set, the first 401
+  // prompts for it and keeps it in this browser's localStorage.
+  const KEY_STORE = 'rag-api-key';
+  const withKey = (opts) => {
+    const key = localStorage.getItem(KEY_STORE);
+    return {...opts, headers: {...(key ? {'X-API-Key': key} : {}), ...(opts.headers || {})}};
+  };
+  async function apiFetch(url, opts = {}) {
+    let resp = await fetch(url, withKey(opts));
+    if (resp.status === 401) {
+      const key = prompt('This server requires an API key (the API_KEY value in its .env):');
+      if (key && key.trim()) {
+        localStorage.setItem(KEY_STORE, key.trim());
+        resp = await fetch(url, withKey(opts));
+      }
+    }
+    return resp;
+  }
+
+  const body = document.body;
+  const shell = document.getElementById('agent-shell');
+  const compactView = document.getElementById('compact-view');
+  const compactStatusText = document.getElementById('compact-status-text');
+  const collapseBtn = document.getElementById('collapse-btn');
+  const input = document.getElementById('chat-input');
+  const sendBtn = document.getElementById('send-btn');
+  const turns = document.getElementById('turns');
+  const stage = document.getElementById('conversation-stage');
+  const sourceBackdrop = document.getElementById('source-modal-backdrop');
+  const sourceTitle = document.getElementById('source-title');
+  const sourceMeta = document.getElementById('source-meta');
+  const sourcePreview = document.getElementById('source-preview');
+  const toast = document.getElementById('toast');
+  const fileInput = document.getElementById('file-input');
+  const askTitle = document.getElementById('ask-title');
+
+  let expanded = false;
+  let sending = false;
+  let turnCount = 0;
+  let history = [];
+  let currentSessionId = crypto.randomUUID();
+
+  // ── Session storage (localStorage) ──────────────────────────────────────────
+
+  const STORAGE_KEY = 'rag_sessions';
+
+  function savedSessions() {
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+  }
+
+  function archiveCurrentSession() {
+    if (!history.length) return;
+    const sessions = savedSessions();
+    const firstQ = history.find(m => m.role === 'user')?.content || 'Untitled';
+    sessions.unshift({
+      id: currentSessionId,
+      title: firstQ.length > 72 ? firstQ.slice(0, 72) + '…' : firstQ,
+      date: new Date().toISOString(),
+      history,
+      turns: turnCount,
+    });
+    // keep last 30 sessions
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions.slice(0, 30)));
+  }
+
+  function restoreSession(session) {
+    turns.replaceChildren();
+    history = session.history;
+    turnCount = session.turns;
+    // replay turns into DOM
+    for (let i = 0; i < history.length; i++) {
+      const msg = history[i];
+      if (msg.role === 'user') {
+        appendUser(msg.content);
+      } else if (msg.role === 'assistant') {
+        appendAnswer({answer: msg.content, sources: [], tool_calls: []});
+      }
+    }
+    body.classList.add('has-conversation');
+    compactStatusText.textContent = 'Ready · click to ask a follow-up';
+    askTitle.textContent = 'Ask a follow-up';
+    scrollConversation();
+    showToast('Session restored');
+    setExpanded(false);
+  }
+
+  function renderActivityTab() {
+    const container = document.getElementById('workspace-activity');
+    const sessions = savedSessions();
+    container.innerHTML = '';
+
+    if (!sessions.length) {
+      container.innerHTML = '<div style="grid-column:1/-1;padding:20px;color:#5b6073;font-size:11px;text-align:center">No past sessions yet. Start a conversation and hit New Chat to archive it.</div>';
+      return;
+    }
+
+    sessions.forEach(s => {
+      const date = new Date(s.date).toLocaleString(undefined, {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+      const card = document.createElement('article');
+      card.className = 'activity-card';
+      card.style.cssText = 'cursor:pointer;position:relative';
+      card.innerHTML = `
+        <div class="activity-title" style="padding-right:20px">${escapeHtml(s.title)}</div>
+        <div class="activity-desc">${s.turns} turn${s.turns !== 1 ? 's' : ''}</div>
+        <div class="activity-time">${escapeHtml(date)}</div>
+        <button data-id="${escapeHtml(s.id)}" title="Delete" style="position:absolute;top:8px;right:8px;width:18px;height:18px;border:none;background:transparent;color:#5b6073;cursor:pointer;font-size:12px;line-height:1;padding:0" aria-label="Delete session">✕</button>`;
+      card.querySelector('button').addEventListener('click', e => {
+        e.stopPropagation();
+        const updated = savedSessions().filter(x => x.id !== s.id);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+        renderActivityTab();
+      });
+      card.addEventListener('click', () => restoreSession(s));
+      container.appendChild(card);
+    });
+  }
+
+  // ── Expand / collapse ────────────────────────────────────────────────────────
+
+  function setExpanded(next) {
+    expanded = next;
+    shell.classList.toggle('expanded', expanded);
+    compactView.setAttribute('aria-expanded', String(expanded));
+    if (expanded) {
+      switchWorkspace('ask');
+      askTitle.textContent = turnCount ? 'Ask a follow-up' : 'What do you want to know?';
+      setTimeout(() => input.focus(), 180);
+    }
+  }
+
+  compactView.addEventListener('click', () => setExpanded(true));
+  collapseBtn.addEventListener('click', () => setExpanded(false));
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      if (sourceBackdrop.classList.contains('open')) closeSource();
+      else if (expanded) setExpanded(false);
+    }
+  });
+
+  // ── Tab switching ────────────────────────────────────────────────────────────
+
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      switchWorkspace(btn.dataset.workspace);
+      if (btn.dataset.workspace === 'library') loadDocuments();
+      if (btn.dataset.workspace === 'activity') renderActivityTab();
+    });
+  });
+
+  function switchWorkspace(name) {
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.workspace === name));
+    document.querySelectorAll('.workspace').forEach(panel => panel.classList.remove('active'));
+    document.getElementById(`workspace-${name}`).classList.add('active');
+  }
+
+  // ── Conversation helpers ─────────────────────────────────────────────────────
+
+  function appendUser(text) {
+    const turn = document.createElement('div');
+    turn.className = 'turn user';
+    const bubble = document.createElement('div');
+    bubble.className = 'user-bubble';
+    bubble.textContent = text;
+    turn.appendChild(bubble);
+    turns.appendChild(turn);
+  }
+
+  function appendTyping() {
+    const turn = document.createElement('div');
+    turn.className = 'turn assistant typing-turn';
+    turn.innerHTML = `
+      <div class="assistant-turn">
+        <div class="assistant-mark">✦</div>
+        <div class="assistant-body">
+          <div class="assistant-label">RAG Agent · retrieving context</div>
+          <div class="assistant-answer"><span class="typing" aria-label="Searching"><i></i><i></i><i></i></span></div>
+        </div>
+      </div>`;
+    turns.appendChild(turn);
+    return turn;
+  }
+
+  function escapeHtml(value) {
+    const div = document.createElement('div');
+    div.textContent = String(value ?? '');
+    return div.innerHTML;
+  }
+
+  // data: {answer, sources: [{citation_id, source_file, source, page, snippet, methods}], tool_calls}
+  function appendAnswer(data) {
+    const turn = document.createElement('div');
+    turn.className = 'turn assistant';
+
+    const outer = document.createElement('div');
+    outer.className = 'assistant-turn';
+
+    const mark = document.createElement('div');
+    mark.className = 'assistant-mark';
+    mark.textContent = '✦';
+
+    const content = document.createElement('div');
+    content.className = 'assistant-body';
+
+    const label = document.createElement('div');
+    label.className = 'assistant-label';
+    label.textContent = 'RAG Agent · grounded answer';
+
+    const answer = document.createElement('div');
+    answer.className = 'assistant-answer';
+    answer.textContent = data.answer;
+
+    content.append(label, answer);
+
+    const srcs = data.sources || [];
+    if (srcs.length) {
+      const sourcesEl = document.createElement('div');
+      sourcesEl.className = 'sources';
+      srcs.forEach((src, i) => {
+        const fileName = (src.source_file || src.source || '').split('/').pop();
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'source-chip';
+        chip.dataset.snippet     = src.snippet || '';
+        chip.dataset.sourceTitle = fileName;
+        chip.dataset.sourceMeta  = `${src.page || ''}${src.page && src.methods ? ' · ' : ''}${(src.methods || []).join(', ')}`;
+        chip.innerHTML = `<span class="num">${escapeHtml(src.citation_id || `S${i+1}`)}</span> ${escapeHtml(fileName)}${src.page ? ' · ' + escapeHtml(src.page) : ''}`;
+        sourcesEl.appendChild(chip);
+      });
+      content.appendChild(sourcesEl);
+    }
+
+    const toolCalls = data.tool_calls || [];
+    if (toolCalls.length) {
+      const trace = document.createElement('div');
+      trace.className = 'trace-row';
+      toolCalls.forEach(t => {
+        const span = document.createElement('span');
+        span.textContent = t.name || String(t);
+        trace.appendChild(span);
+      });
+      content.appendChild(trace);
+    }
+
+    outer.append(mark, content);
+    turn.appendChild(outer);
+    turns.appendChild(turn);
+  }
+
+  // ── Streaming send ───────────────────────────────────────────────────────────
+
+  function createStreamingTurn() {
+    const turn = document.createElement('div');
+    turn.className = 'turn assistant';
+    const outer = document.createElement('div');
+    outer.className = 'assistant-turn';
+    const mark = document.createElement('div');
+    mark.className = 'assistant-mark generating';
+    mark.textContent = '✦';
+    const content = document.createElement('div');
+    content.className = 'assistant-body';
+    const label = document.createElement('div');
+    label.className = 'assistant-label';
+    label.textContent = 'RAG Agent · thinking…';
+    const answerEl = document.createElement('div');
+    answerEl.className = 'assistant-answer';
+    content.append(label, answerEl);
+    outer.append(mark, content);
+    turn.appendChild(outer);
+    turns.appendChild(turn);
+    return {turn, mark, label, answerEl, content};
+  }
+
+  function finalizeStreamingTurn(content, sources, toolCalls) {
+    if (sources.length) {
+      const sourcesEl = document.createElement('div');
+      sourcesEl.className = 'sources';
+      sources.forEach((src, i) => {
+        const fileName = (src.source_file || src.source || '').split('/').pop();
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'source-chip';
+        chip.dataset.snippet     = src.snippet || '';
+        chip.dataset.sourceTitle = fileName;
+        chip.dataset.sourceMeta  = [src.page, (src.methods || []).join(', ')].filter(Boolean).join(' · ');
+        const citId = src.citation_id || `S${i + 1}`;
+        const pageStr = src.page ? ` · ${src.page}` : '';
+        chip.innerHTML = `<span class="num">${escapeHtml(citId)}</span> ${escapeHtml(fileName)}${escapeHtml(pageStr)}`;
+        sourcesEl.appendChild(chip);
+      });
+      content.appendChild(sourcesEl);
+    }
+    if (toolCalls.length) {
+      const trace = document.createElement('div');
+      trace.className = 'trace-row';
+      for (const t of toolCalls) {
+        const span = document.createElement('span');
+        span.textContent = t.name || String(t);
+        trace.appendChild(span);
+      }
+      content.appendChild(trace);
+    }
+  }
+
+  async function sendMessage(prefill) {
+    const text = (prefill ?? input.value).trim();
+    if (!text || sending) return;
+
+    sending = true;
+    turnCount += 1;
+    input.value = '';
+    sendBtn.disabled = true;
+
+    if (!body.classList.contains('has-conversation')) body.classList.add('has-conversation');
+    appendUser(text);
+    const typing = appendTyping();
+
+    shell.classList.add('processing');
+    compactStatusText.textContent = 'Retrieving context…';
+    setExpanded(false);
+    scrollConversation();
+
+    try {
+      const resp = await apiFetch(`${API_BASE}/query/stream`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({question: text, history}),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({detail: resp.statusText}));
+        throw new Error(err.detail || resp.statusText);
+      }
+
+      typing.remove();
+      const {mark, label, answerEl, content} = createStreamingTurn();
+
+      const reader = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+      let finalSources = [], finalToolCalls = [];
+
+      function compactLabel(text) {
+        if (/^Searching documents/i.test(text))  return 'Retrieving…';
+        if (/^Searching the web/i.test(text))    return 'Web search…';
+        if (/^Listing/i.test(text))              return 'Listing docs…';
+        if (/^Checking/i.test(text))             return 'Checking…';
+        if (/^Composing/i.test(text))            return 'Composing…';
+        if (/^Thinking/i.test(text))             return 'Thinking…';
+        return text.replace(/".{0,}?"/, '').trim() || text;
+      }
+
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, {stream: true});
+        const lines = buf.split('\n');
+        buf = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          try {
+            const ev = JSON.parse(line.slice(6));
+            if (ev.type === 'status') {
+              label.textContent = `RAG Agent · ${ev.text}`;
+              compactStatusText.textContent = compactLabel(ev.text);
+            } else if (ev.type === 'token') {
+              answerEl.textContent += ev.text.replace(/\[S\d+\]/g, '');
+              scrollConversation();
+            } else if (ev.type === 'sources') {
+              finalSources = ev.sources || [];
+              finalToolCalls = ev.tool_calls || [];
+            }
+          } catch { /* malformed chunk */ }
+        }
+      }
+
+      mark.classList.remove('generating');
+      label.textContent = 'RAG Agent · grounded answer';
+      finalizeStreamingTurn(content, finalSources, finalToolCalls);
+      history.push({role: 'user', content: text});
+      history.push({role: 'assistant', content: answerEl.textContent});
+
+    } catch (err) {
+      typing.remove();
+      appendAnswer({answer: `⚠ ${err.message}`, sources: [], tool_calls: []});
+    }
+
+    sending = false;
+    shell.classList.remove('processing');
+    compactStatusText.textContent = 'Ready · click to ask a follow-up';
+    sendBtn.disabled = false;
+    scrollConversation();
+  }
+
+  function scrollConversation() {
+    requestAnimationFrame(() => stage.scrollTo({top: stage.scrollHeight, behavior: 'smooth'}));
+  }
+
+  input.addEventListener('input', () => { sendBtn.disabled = !input.value.trim() || sending; });
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); sendMessage(); }
+  });
+  sendBtn.addEventListener('click', () => sendMessage());
+
+  document.querySelectorAll('.prompt-chip').forEach(btn => {
+    btn.addEventListener('click', () => sendMessage(btn.dataset.prompt));
+  });
+
+  document.getElementById('new-chat-btn').addEventListener('click', () => {
+    archiveCurrentSession();
+    turns.replaceChildren();
+    turnCount = 0;
+    history = [];
+    currentSessionId = crypto.randomUUID();
+    body.classList.remove('has-conversation');
+    compactStatusText.textContent = 'Ready · click to ask';
+    input.value = '';
+    askTitle.textContent = 'What do you want to know?';
+    showToast('Conversation saved · starting fresh');
+    setExpanded(false);
+  });
+
+  document.getElementById('mode-btn').addEventListener('click', () => showToast('Retrieval mode: Hybrid + rerank'));
+
+  // ── Library: load documents from API ────────────────────────────────────────
+
+  async function loadDocuments() {
+    const library = document.getElementById('workspace-library');
+    try {
+      const resp = await apiFetch(`${API_BASE}/documents`);
+      if (!resp.ok) throw new Error(resp.statusText);
+      const docs = await resp.json();
+
+      library.innerHTML = '';
+      if (!docs.length) {
+        library.innerHTML = '<div style="grid-column:1/-1;padding:20px;color:#5b6073;font-size:11px;text-align:center">No documents indexed yet. Upload a file to get started.</div>';
+      } else {
+        docs.forEach(doc => {
+          const ext = (doc.file_name.split('.').pop() || 'FILE').toUpperCase();
+          const date = doc.indexed_at ? new Date(doc.indexed_at).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}) : '—';
+          const n = doc.chunk_count ?? '?';
+          const chunkLabel = `${n} ${n === 1 ? 'chunk' : 'chunks'}`;
+          const card = document.createElement('article');
+          card.className = 'doc-card';
+          card.style.cssText = 'position:relative;cursor:pointer';
+
+          const row = document.createElement('div');
+          row.style.cssText = 'display:flex;align-items:center;justify-content:space-between';
+
+          const typeDiv = document.createElement('div');
+          typeDiv.style.cssText = 'color:#aeb1ff;font-size:8px;font-weight:800;letter-spacing:.08em;text-transform:uppercase';
+          typeDiv.textContent = ext;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.title = 'Delete';
+          delBtn.textContent = '✕';
+          delBtn.style.cssText = 'width:16px;height:16px;border:none;background:transparent;color:#5b6073;cursor:pointer;font-size:11px;padding:0;line-height:1;flex-shrink:0';
+
+          row.append(typeDiv, delBtn);
+
+          const nameDiv = document.createElement('div');
+          nameDiv.style.cssText = 'margin-top:9px;color:#d0d2df;font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+          nameDiv.textContent = doc.file_name;
+
+          const metaDiv = document.createElement('div');
+          metaDiv.style.cssText = 'margin-top:5px;color:#5b6073;font-size:8.5px;line-height:1.5';
+          metaDiv.textContent = `${chunkLabel}`;
+          const br = document.createElement('br');
+          const dateSpan = document.createTextNode(date);
+          metaDiv.append(br, dateSpan);
+
+          card.append(row, nameDiv, metaDiv);
+
+          delBtn.addEventListener('click', async e => {
+            e.stopPropagation();
+            if (!confirm(`Delete “${doc.file_name}” from the index?`)) return;
+            try {
+              const r = await apiFetch(`${API_BASE}/documents/${encodeURIComponent(doc.file_name)}`, {method: 'DELETE'});
+              if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+              showToast(`${doc.file_name} removed`);
+              loadDocuments();
+            } catch (err) { showToast(`Delete failed: ${err.message}`); }
+          });
+          card.addEventListener('click', () => openSource(
+            doc.file_name,
+            `${chunkLabel} · indexed ${date} · ${doc.embed_model || 'unknown embed model'}`,
+            `File: ${doc.file_name}\nType: ${ext}\nChunks: ${n}\nIndexed: ${date}`
+          ));
+          library.appendChild(card);
+        });
+      }
+
+      // Update context summary
+      const totalChunks = docs.reduce((a, d) => a + (d.chunk_count || 0), 0);
+      const countLabel = `${docs.length} document${docs.length !== 1 ? 's' : ''} · ${totalChunks} chunks`;
+      document.querySelector('.context-meta').innerHTML = `${countLabel}<br>Semantic + BM25 fusion · reranking enabled`;
+      document.getElementById('conv-context').textContent = `${docs.length} indexed sources · Hybrid retrieval`;
+      document.querySelector('.brand-meta').textContent = `nvidia/nemotron-3-super-120b · ${docs.length} source${docs.length !== 1 ? 's' : ''}`;
+    } catch {
+      library.innerHTML = '<div style="grid-column:1/-1;padding:20px;color:#5b6073;font-size:11px;text-align:center">Could not reach API. Is <code>rag-serve</code> running?</div>';
+    }
+  }
+
+  // ── File upload with job polling ─────────────────────────────────────────────
+
+  document.getElementById('attach-btn').addEventListener('click', () => fileInput.click());
+
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    if (!file) return;
+    fileInput.value = '';
+
+    showToast(`Uploading ${file.name}…`);
+    if (!body.classList.contains('has-conversation')) body.classList.add('has-conversation');
+    const uploadingNotice = document.createElement('div');
+    uploadingNotice.style.cssText = 'display:flex;align-items:center;gap:7px;margin:0 auto 22px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025);max-width:min(620px,82%);width:fit-content';
+    uploadingNotice.innerHTML = `<span style="font-size:13px">📎</span><span style="font-size:10.5px;color:#5b6073">Uploading <b style="color:#d0d2df">${escapeHtml(file.name)}</b>…</span>`;
+    turns.appendChild(uploadingNotice);
+    scrollConversation();
+    const form = new FormData();
+    form.append('file', file);
+
+    try {
+      const resp = await apiFetch(`${API_BASE}/upload`, {
+        method: 'POST',  // no Content-Type — let browser set multipart boundary
+        body: form,
+      });
+      if (!resp.ok) throw new Error(((await resp.json().catch(() => ({}))).detail) || resp.statusText);
+      const {job_id} = await resp.json();
+      uploadingNotice.querySelector('span:last-child').innerHTML = `<span style="font-size:10.5px;color:#5b6073">Indexing <b style="color:#d0d2df">${escapeHtml(file.name)}</b>…</span>`;
+      pollJob(job_id, file.name, uploadingNotice);
+    } catch (err) {
+      showToast(`Upload failed: ${err.message}`);
+    }
+  });
+
+  function appendUploadNotice(name, chunks, ok) {
+    const notice = document.createElement('div');
+    notice.style.cssText = 'display:flex;align-items:center;gap:7px;margin:0 auto 22px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.025);max-width:min(620px,82%);align-self:center;width:fit-content';
+    const icon = ok ? '📎' : '⚠';
+    const msg  = ok ? `<b style="color:#d0d2df">${escapeHtml(name)}</b> <span style="color:#5b6073">indexed · ${chunks ?? '?'} chunks added to knowledge base</span>`
+                    : `<b style="color:#f4bf65">${escapeHtml(name)}</b> <span style="color:#5b6073">indexing failed${chunks ? ` — ${escapeHtml(chunks)}` : ''}</span>`;
+    notice.innerHTML = `<span style="font-size:13px">${icon}</span><span style="font-size:10.5px;line-height:1.4">${msg}</span>`;
+    turns.appendChild(notice);
+    if (!body.classList.contains('has-conversation')) body.classList.add('has-conversation');
+    scrollConversation();
+  }
+
+  async function pollJob(job_id, name, placeholder) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 2000));
+      try {
+        const resp = await apiFetch(`${API_BASE}/jobs/${job_id}`);
+        const job = await resp.json();
+        if (job.status === 'done') {
+          if (placeholder) placeholder.remove();
+          appendUploadNotice(name, job.chunks_indexed, true);
+          showToast(`${name} ready`);
+          loadDocuments();
+          return;
+        }
+        if (job.status === 'failed') {
+          if (placeholder) placeholder.remove();
+          appendUploadNotice(name, job.error || 'unknown error', false);
+          showToast(`Indexing failed`);
+          return;
+        }
+      } catch { /* network blip, keep polling */ }
+    }
+    showToast('Indexing is taking a while — check the API logs');
+  }
+
+  // ── Source modal ─────────────────────────────────────────────────────────────
+
+  function openSource(title, meta, snippet) {
+    sourceTitle.textContent = title || 'Source';
+    sourceMeta.textContent  = meta  || 'Retrieved passage';
+    sourcePreview.textContent = snippet || '(no snippet available)';
+    sourceBackdrop.classList.add('open');
+  }
+  function closeSource() { sourceBackdrop.classList.remove('open'); }
+
+  turns.addEventListener('click', event => {
+    const chip = event.target.closest('.source-chip');
+    if (chip) openSource(chip.dataset.sourceTitle, chip.dataset.sourceMeta, chip.dataset.snippet);
+  });
+
+  document.getElementById('source-close').addEventListener('click', closeSource);
+  sourceBackdrop.addEventListener('click', event => {
+    if (event.target === sourceBackdrop) closeSource();
+  });
+
+  // ── Toast ────────────────────────────────────────────────────────────────────
+
+  let toastTimer;
+  function showToast(message) {
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.classList.add('show');
+    toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+  }
+
+  // ── Boot ─────────────────────────────────────────────────────────────────────
+
+  // ── Rotating prompt chips ────────────────────────────────────────────────────
+
+  const PROMPT_POOL = [
+    {label: 'What is RAG?',                  prompt: 'Explain Retrieval-Augmented Generation in simple terms.'},
+    {label: 'How does hybrid retrieval work?', prompt: 'How does hybrid BM25 + semantic search work?'},
+    {label: 'Attention mechanism explained',  prompt: 'Explain the attention mechanism from the Transformer paper.'},
+    {label: 'Compare dense vs sparse search', prompt: 'Compare dense vector search and sparse BM25 retrieval.'},
+    {label: 'What is RRF?',                  prompt: 'What is Reciprocal Rank Fusion and how does it work?'},
+    {label: 'Summarize indexed papers',      prompt: 'Give me a brief summary of all indexed documents.'},
+    {label: 'What are vector embeddings?',   prompt: 'Explain vector embeddings in plain language.'},
+    {label: 'Latest uploaded document',      prompt: 'What was the most recently uploaded document?'},
+    {label: 'RAG vs fine-tuning',            prompt: 'What are the trade-offs between RAG and fine-tuning a model?'},
+    {label: 'How does chunking work?',       prompt: 'Why do RAG systems split documents into chunks?'},
+    {label: 'List all documents',            prompt: 'List all the documents currently in the knowledge base.'},
+    {label: 'What is a transformer?',        prompt: 'What is a transformer model in simple terms?'},
+  ];
+
+  const quickPromptsEl = document.getElementById('quick-prompts');
+  let promptOffset = 0;
+
+  function showPrompts(animate) {
+    const chips = [...quickPromptsEl.querySelectorAll('.prompt-chip')];
+    const next = [0, 1, 2].map(i => PROMPT_POOL[(promptOffset + i) % PROMPT_POOL.length]);
+
+    if (!animate || !chips.length) {
+      quickPromptsEl.innerHTML = '';
+      next.forEach(p => {
+        const btn = document.createElement('button');
+        btn.className = 'prompt-chip';
+        btn.type = 'button';
+        btn.dataset.prompt = p.prompt;
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => sendMessage(p.prompt));
+        quickPromptsEl.appendChild(btn);
+      });
+      return;
+    }
+
+    chips.forEach(c => c.classList.add('fade-out'));
+    setTimeout(() => {
+      quickPromptsEl.innerHTML = '';
+      next.forEach(p => {
+        const btn = document.createElement('button');
+        btn.className = 'prompt-chip fade-in';
+        btn.type = 'button';
+        btn.dataset.prompt = p.prompt;
+        btn.textContent = p.label;
+        btn.addEventListener('click', () => sendMessage(p.prompt));
+        quickPromptsEl.appendChild(btn);
+      });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        quickPromptsEl.querySelectorAll('.prompt-chip').forEach(c => c.classList.remove('fade-in'));
+      }));
+    }, 260);
+  }
+
+  showPrompts(false);
+  setInterval(() => {
+    promptOffset = (promptOffset + 3) % PROMPT_POOL.length;
+    showPrompts(true);
+  }, 4000);
+
+  sendBtn.disabled = true;
+  loadDocuments();
+  renderActivityTab();
+})();
+</script>
+</body>
+</html>

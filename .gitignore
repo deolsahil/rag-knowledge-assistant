@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local index + caches (rebuilt by rag-index)
+chroma_db/
+chunk_store/
+
+# Your documents stay local; only the sample doc is committed
+data/*
+!data/sample-notes.txt
+
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.DS_Store
+
+build/
+dist/
+*.egg-info/
